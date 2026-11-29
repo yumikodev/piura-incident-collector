@@ -6,7 +6,8 @@
   "scripts": {
     "start": "supabase start",
     "stop": "supabase stop",
-    "supabase": "supabase"
+    "supabase": "supabase",
+    "functions:deploy": "supabase functions deploy"
   },
   "keywords": [],
   "author": "",
