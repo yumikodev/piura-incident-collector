@@ -40,17 +40,11 @@ async function scrapeArticle(postUrl: string): Promise<ArticleContent> {
       ".article-aside .createdby [itemprop='name']",
       (value) => details.author += value,
     );
-    collectFirstText(
-      rewriter,
-      "blockquote.article-intro p",
-      (value) => details.leader += value,
-    );
     collectBodyBlocks(rewriter, "section.article-content", details.body);
   });
   details.title = cleanHtmlText(details.title);
   details.published = parsePublishedDate(cleanHtmlText(publishedText));
   details.author = cleanHtmlText(details.author);
-  details.leader = cleanHtmlText(details.leader);
   return details;
 }
 

@@ -35,17 +35,11 @@ async function scrapeArticle(postUrl: string): Promise<ArticleContent> {
       "div.et_pb_module.et_pb_text.et_pb_text_2_tb_body.et_clickable.et_pb_text_align_left.et_pb_bg_layout_light > div",
       (value) => details.author += value,
     );
-    collectFirstText(
-      rewriter,
-      ".et_pb_post_content p",
-      (value) => details.leader += value,
-    );
     collectBodyBlocks(rewriter, ".et_pb_post_content", details.body);
   });
   details.title = cleanHtmlText(details.title);
   details.published = parsePublishedDate(cleanHtmlText(publishedText));
   details.author = cleanHtmlText(details.author).replace(/^Autor:\s*/, "");
-  details.leader = cleanHtmlText(details.leader);
   return details;
 }
 

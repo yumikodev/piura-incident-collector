@@ -460,9 +460,9 @@
     // The Deno major version to use.
     "deno_version": 2,
 
-    // "secrets": {
-    //   "secret_key": "env(SECRET_VALUE)"
-    // },
+    "secrets": {
+      "INGESTION_API_TOKEN": "env(INGESTION_API_TOKEN)"
+    },
   },
 
   "analytics": {

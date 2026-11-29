@@ -1,5 +1,12 @@
-import { createClient } from "@supabase/supabase-js";
 import { FilteredIncident } from "./types/scraper-types.ts";
+import {
+  IApiIngestionBody,
+  IApiIngestionResponse,
+} from "./types/ingestion-api-types.ts";
+import { format } from "date-fns";
+
+const INGESTION_API_URL =
+  "https://piurainforma.vercel.app/api/ingestion/articles";
 
 export async function runIngestionPipeline(
   req: Request,
@@ -39,32 +46,45 @@ export async function runIngestionPipeline(
       );
     }
 
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
+    const res = await fetch(INGESTION_API_URL, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${Deno.env.get("INGESTION_API_TOKEN")}`,
+      },
+      body: JSON.stringify(
+        {
+          articles: posts.map((article) => ({
+            id: `${sourceName}:${article.id}`,
+            data: {
+              title: article.data.title,
+              author: article.data.author,
+              image: article.data.image,
+              postUrl: article.data.postUrl,
+              published: format(
+                article.data.published || new Date(),
+                "yyyy-MM-dd",
+              ),
+              leader: article.data.leader,
+            },
+            locations: article.locations,
+            matchedCategories: article.matchedCategories,
+            matchedKeywords: article.matchedKeywords,
+            relevanceScore: article.relevanceScore,
+          })),
+        } satisfies IApiIngestionBody,
+      ),
+    });
 
-    const { count, error } = await supabase
-      .from("incidents")
-      .upsert(
-        posts.map((item) => ({
-          external_id: `${sourceName}:${item.id}`,
-          title: item.data.title,
-          summary: item.data.leader,
-          author: item.data.author,
-          image_url: item.data.image,
-          published_at: item.data.published,
-          score: item.relevanceScore,
-          categories: item.matchedCategories,
-          locations: item.locations,
-          post_url: item.data.postUrl,
-        })),
-        { onConflict: "external_id", ignoreDuplicates: true },
+    if (!res.ok) {
+      const { error } = await res.json();
+      throw new Error(
+        `Error on ingest data: ${error} (${res.status} ${res.statusText})`,
       );
+    }
 
-    if (error) throw error;
+    const result: IApiIngestionResponse = await res.json();
 
-    console.timeLog(timeKey, `Saved posts: ${count ?? 0}`);
+    console.timeLog(timeKey, result);
 
     return new Response(
       JSON.stringify({ ok: true, processed: posts.length }),

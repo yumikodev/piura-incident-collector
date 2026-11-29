@@ -73,7 +73,7 @@ export function matchPostLocations(
   );
   const searchableText = ` ${locationText} `;
 
-  return [
+  const locations = [
     ...new Set(
       PIURA_LOCATIONS.filter((location) => {
         const normalizedLocation = normalizeLocationText(location);
@@ -81,6 +81,8 @@ export function matchPostLocations(
       }),
     ),
   ];
+
+  return locations.length > 0 ? locations : ["piura"];
 }
 
 function normalizeLocationText(text: string): string {
