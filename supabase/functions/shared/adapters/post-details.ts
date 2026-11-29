@@ -24,7 +24,7 @@ export async function fetchPostDetails(
     data: {
       ...post.data,
       title: details.title || post.data.title,
-      published: details.published ?? post.data.published,
+      published: post.data.published ?? details.published,
       author: details.author || post.data.author,
       leader: details.leader || post.data.leader,
       body: details.body,
