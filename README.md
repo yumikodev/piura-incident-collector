@@ -68,6 +68,7 @@ src/index.ts
   -> filtrado por título y bajada
   -> fetchPostDetails() para cada incidente con URL
   -> extracción del cuerpo completo
+  -> recuperación y enriquecimiento de título, fecha, autor y bajada
   -> matchPostLocations() sobre título, bajada y cuerpo
   -> sortPostsByNewest()
   -> console.log()
@@ -133,8 +134,8 @@ Significado de los campos:
 - `image`: URL absoluta de la imagen; puede ser una cadena vacía.
 - `title`: título publicado en el listado o recuperado del artículo.
 - `published`: fecha de publicación normalizada o `null`.
-- `author`: autor cuando está disponible en la página.
-- `leader`: bajada o resumen visible en el listado.
+- `author`: autor recuperado del detalle de la noticia. Si el medio no lo expone, conserva el valor obtenido al listar.
+- `leader`: bajada o resumen del detalle. Si el detalle no lo expone, conserva el valor visible en el listado.
 - `postUrl`: URL absoluta de la noticia.
 
 ### `ArticleContent`

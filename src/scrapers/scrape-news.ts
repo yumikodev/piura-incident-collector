@@ -21,10 +21,22 @@ export async function scrapeNews(): Promise<FilteredIncident[]> {
 		}
 
 		const details = await fetchPostDetails(post);
-		incidents.push({
+		const detailData = {
+			...post.data,
+			title: details.data.title,
+			published: details.data.published,
+			author: details.data.author,
+			leader: details.data.leader,
+		};
+		const enrichedPost: FilteredIncident = {
 			...post,
-			locations: matchPostLocations(post, details.data.body),
-		});
+			data: detailData,
+			locations: matchPostLocations(
+				{ ...post, data: detailData },
+				details.data.body,
+			),
+		};
+		incidents.push(enrichedPost);
 	}
 
 	return sortPostsByNewest(incidents);
