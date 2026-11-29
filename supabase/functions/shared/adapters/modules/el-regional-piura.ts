@@ -143,7 +143,8 @@ export const elRegionalPiuraAdapter: ScraperAdapter = {
 
     return records.map((record) => {
       const postUrl = resolveUrl(record.postUrl, EL_REGIONAL_PIURA_URL);
-      const id = postUrl.match(/\/(\d+)-/)?.[1] || postUrl;
+      const id = postUrl.match(/\/(\d+)-[^/?#]+\/?(?:[?#].*)?$/)?.[1] ||
+        postUrl;
 
       return createScrapedPost(id, {
         title: cleanHtmlText(record.title),
