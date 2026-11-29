@@ -1,0 +1,10 @@
+{
+  "imports": {
+    "@supabase/functions-js": "jsr:@supabase/functions-js@^2",
+    "@supabase/supabase-js": "jsr:@supabase/supabase-js@^2",
+    "@supabase/server": "jsr:@supabase/server@^1",
+    "entities": "npm:entities@6.0.1",
+    "htmlrewriter": "npm:htmlrewriter@0.0.13",
+    "date-fns": "npm:date-fns@4.4.0"
+  }
+}

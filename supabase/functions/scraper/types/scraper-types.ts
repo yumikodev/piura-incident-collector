@@ -3,14 +3,6 @@ export interface BodyBlock {
   value: string;
 }
 
-export interface ArticleContent {
-  title: string;
-  published: Date | null;
-  author: string;
-  leader: string;
-  body: BodyBlock[];
-}
-
 export interface ScrapedPost {
   id: string;
   data: {
@@ -23,8 +15,12 @@ export interface ScrapedPost {
   };
 }
 
-export interface DetailedScrapedPost extends ScrapedPost {
-  data: ScrapedPost["data"] & Pick<ArticleContent, "body">;
+export interface ArticleContent {
+  title: string;
+  published: Date | null;
+  author: string;
+  leader: string;
+  body: BodyBlock[];
 }
 
 export interface FilteredIncident extends ScrapedPost {
@@ -32,4 +28,8 @@ export interface FilteredIncident extends ScrapedPost {
   matchedCategories: string[];
   matchedKeywords: string[];
   locations: string[];
+}
+
+export interface DetailedScrapedPost extends ScrapedPost {
+  data: ScrapedPost["data"] & Pick<ArticleContent, "body">;
 }

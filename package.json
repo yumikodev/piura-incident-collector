@@ -2,29 +2,16 @@
   "name": "piura-incident-collector",
   "version": "1.0.0",
   "description": "",
-  "main": "dist/index.js",
+  "main": "index.js",
   "scripts": {
-    "dev": "tsx --watch src/index.ts"
+    "start": "supabase start",
+    "stop": "supabase stop",
+    "supabase": "supabase"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "devEngines": {
-    "packageManager": {
-      "name": "pnpm",
-      "version": "12.23.0",
-      "onFail": "download"
-    }
-  },
-  "packageManager": "pnpm@12.23.0",
-  "type": "module",
-  "dependencies": {
-    "@types/node": "^26.6.11",
-    "cheerio": "1.2.0",
-    "date-fns": "4.4.0"
-  },
   "devDependencies": {
-    "tsx": "4.23.15",
-    "typescript": "7.0.2"
+    "supabase": "3.4.0"
   }
 }
