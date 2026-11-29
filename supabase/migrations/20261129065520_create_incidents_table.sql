@@ -40,9 +40,3 @@ GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON
 
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."incidents" TO "service_role";
 
-SELECT cron.schedule_in_database('scraper-job', '0 */6 * * *', 'select
-  net.http_post(
-      url:=''http://kong:8000/functions/v1/scraper'',
-      headers:=''{"x-supabase-webhook-source":"scraper-job"}''::jsonb, 
-      timeout_milliseconds:=''5000''
-  );', 'postgres', NULL, true);

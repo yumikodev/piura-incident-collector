@@ -1,5 +1,5 @@
-import { scraperAdapters } from "./adapters/adapters.ts";
 import { fetchPostDetails } from "./adapters/post-details.ts";
+import { ScraperAdapter } from "./types/adapter-types.ts";
 import { FilteredIncident } from "./types/scraper-types.ts";
 import {
   filterDisasterPosts,
@@ -7,9 +7,11 @@ import {
   sortPostsByNewest,
 } from "./utils/data-filters.ts";
 
-export async function scrapeNews(): Promise<FilteredIncident[]> {
+export async function scrapeNews(
+  ...adapters: ScraperAdapter[]
+): Promise<FilteredIncident[]> {
   const postsBySource = await Promise.all(
-    scraperAdapters.map((adapter) => adapter.scrape()),
+    adapters.map((adapter) => adapter.scrape()),
   );
   const filteredPosts = filterDisasterPosts(postsBySource.flat());
   const incidents: FilteredIncident[] = [];

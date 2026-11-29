@@ -1,15 +1,20 @@
-import "@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "@supabase/supabase-js";
-import { scrapeNews } from "./scrape-news.ts";
+import { FilteredIncident } from "./types/scraper-types.ts";
 
-Deno.serve(async (req) => {
+export async function runIngestionPipeline(
+  req: Request,
+  sourceName: string,
+  scrapeFn: () => Promise<FilteredIncident[]>,
+) {
+  const timeKey = `ScraperPipeline => ${sourceName}`;
+  console.time(timeKey);
   try {
     if (req.method !== "POST") {
       return new Response(
         JSON.stringify({
           message: "Method Not Allowed",
         }),
-        { status: 405 },
+        { headers: { "Content-Type": "application/json" }, status: 405 },
       );
     }
     const supabaseSource = req.headers.get("x-supabase-webhook-source");
@@ -19,22 +24,31 @@ Deno.serve(async (req) => {
         JSON.stringify({
           message: "Forbidden",
         }),
-        { status: 403 },
+        { headers: { "Content-Type": "application/json" }, status: 403 },
       );
     }
 
-    const posts = await scrapeNews();
+    console.timeLog(timeKey, "Executing scrapeFn...");
+    const posts = await scrapeFn();
+    console.timeLog(timeKey, "Execution finished");
+
+    if (posts.length === 0) {
+      return new Response(
+        JSON.stringify({ ok: true, processed: posts.length }),
+        { headers: { "Content-Type": "application/json" }, status: 200 },
+      );
+    }
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    const { error } = await supabase
+    const { count, error } = await supabase
       .from("incidents")
       .upsert(
         posts.map((item) => ({
-          external_id: item.id,
+          external_id: `${sourceName}:${item.id}`,
           title: item.data.title,
           summary: item.data.leader,
           author: item.data.author,
@@ -50,7 +64,7 @@ Deno.serve(async (req) => {
 
     if (error) throw error;
 
-    console.log("Scraper ejecutado con éxito");
+    console.timeLog(timeKey, `Saved posts: ${count ?? 0}`);
 
     return new Response(
       JSON.stringify({ ok: true, processed: posts.length }),
@@ -61,5 +75,7 @@ Deno.serve(async (req) => {
       JSON.stringify({ ok: false, error: (err as Error).message }),
       { headers: { "Content-Type": "application/json" }, status: 500 },
     );
+  } finally {
+    console.timeEnd(timeKey);
   }
-});
+}

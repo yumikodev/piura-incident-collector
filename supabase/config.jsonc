@@ -496,11 +496,17 @@
     }
   },
   "functions": {
-    "scraper": {
+    "scrape-elTiempo": {
       "enabled": true,
       "verify_jwt": false,
-      "import_map": "./functions/scraper/deno.json",
-      "entrypoint": "./functions/scraper/index.ts"
+      "import_map": "./functions/deno.json",
+      "entrypoint": "./functions/scrape-elTiempo/index.ts"
+    },
+    "scrape-elRegional": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/deno.json",
+      "entrypoint": "./functions/scrape-elRegional/index.ts"
     }
   }
 }
