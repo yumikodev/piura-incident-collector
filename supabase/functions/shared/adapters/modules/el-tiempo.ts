@@ -7,8 +7,6 @@ import {
   collectBodyBlocks,
   collectFirstText,
   createScrapedPost,
-  HtmlElement,
-  HtmlText,
   resolveImageUrl,
   resolveUrl,
   rewritePage,
@@ -57,75 +55,65 @@ export const elTiempoAdapter: ScraperAdapter = {
       postUrl: string;
       published: string;
       leader: string;
-      seen: Set<string>;
     };
     const records: ListingRecord[] = [];
-    let current: ListingRecord | undefined;
 
-    await rewritePage(EL_TIEMPO_URL, (rewriter) => {
-      rewriter.on("div#main-content div[data-columns] article", {
-        element(article: HtmlElement) {
-          const record: ListingRecord = {
-            id: article.getAttribute("id") || records.length.toString(),
-            image: "",
-            title: "",
-            postUrl: "",
-            published: "",
-            leader: "",
-            seen: new Set(),
-          };
-          records.push(record);
-          current = record;
-          article.onEndTag(() => {
-            if (current === record) current = undefined;
-          });
-        },
-      });
+    await rewritePage(EL_TIEMPO_URL, (document) => {
+      for (
+        const article of document.querySelectorAll(
+          "div#main-content div[data-columns] article",
+        )
+      ) {
+        const record: ListingRecord = {
+          id: article.getAttribute("id") || records.length.toString(),
+          image: "",
+          title: "",
+          postUrl: "",
+          published: "",
+          leader: "",
+        };
+        records.push(record);
+        const captureText = (
+          selector: string,
+          key: "title" | "published" | "leader",
+        ) => {
+          const element = article.querySelector(selector);
+          if (element) record[key] = element.textContent;
+        };
 
-      const captureText = (
-        selector: string,
-        key: "title" | "published" | "leader",
-      ) => {
-        let active: ListingRecord | undefined;
-        rewriter.on(selector, {
-          element(element: HtmlElement) {
-            const record = current;
-            if (!record || record.seen.has(key)) return;
-            record.seen.add(key);
-            active = record;
-            element.onEndTag(() => {
-              if (active === record) active = undefined;
-            });
-          },
-          text(text: HtmlText) {
-            if (active) active[key] += text.text;
-          },
-        });
-      };
+        const captureAttribute = (
+          selector: string,
+          attributes: string | string[],
+          key: "image" | "postUrl",
+        ) => {
+          const element = article.querySelector(selector);
+          if (element) {
+            if (Array.isArray(attributes)) {
+              const attr = attributes.reduce((attr, attribute) => {
+                if (element.hasAttribute(attribute) && !attr) {
+                  attr = element.getAttribute(attribute)!;
+                }
+                return attr;
+              }, "");
+              record[key] = cleanHtmlText(attr);
+            } else {
+              record[key] = cleanHtmlText(
+                element.getAttribute(attributes) ?? "",
+              );
+            }
+          }
+        };
 
-      const captureAttribute = (
-        selector: string,
-        attribute: string,
-        key: "image" | "postUrl",
-      ) => {
-        rewriter.on(selector, {
-          element(element: HtmlElement) {
-            if (!current || current.seen.has(key)) return;
-            current.seen.add(key);
-            current[key] = cleanHtmlText(element.getAttribute(attribute) ?? "");
-          },
-        });
-      };
-
-      captureAttribute(
-        ".et_pb_image_container a img",
-        "data-lazy-src",
-        "image",
-      );
-      captureText(".entry-title", "title");
-      captureAttribute(".entry-title a", "href", "postUrl");
-      captureText("p.post-meta", "published");
-      captureText(".post-content-inner", "leader");
+        captureAttribute(
+          ".et_pb_image_container a img",
+          ["data-lazy-src", "src"],
+          "image",
+        );
+        captureText(".entry-title", "title");
+        captureAttribute(".entry-title a", "href", "postUrl");
+        captureText("p.post-meta", "published");
+        captureText(".post-content-inner", "leader");
+      }
     });
 
     return records.map((record) =>

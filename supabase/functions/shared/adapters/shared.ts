@@ -1,27 +1,16 @@
-import { decodeHTML } from "entities";
-import { HTMLRewriter } from "htmlrewriter";
+import { parse } from "node-html-parser";
 import { cleanText } from "../utils/text-parse.ts";
 import { BodyBlock, ScrapedPost } from "../types/scraper-types.ts";
 
-export type HtmlRewriterInstance = InstanceType<typeof HTMLRewriter>;
-
-export interface HtmlElement {
-  getAttribute(name: string): string | null;
-  onEndTag(handler: () => void): void;
-  tagName: string;
-}
-
-export interface HtmlText {
-  text: string;
-}
+export type HtmlDocument = ReturnType<typeof parse>;
 
 export function cleanHtmlText(value: string): string {
-  return cleanText(decodeHTML(value));
+  return cleanText(value);
 }
 
 export async function rewritePage(
   url: string,
-  configure: (rewriter: HtmlRewriterInstance) => void,
+  configure: (document: HtmlDocument) => void,
 ): Promise<void> {
   const response = await fetch(url);
 
@@ -31,44 +20,21 @@ export async function rewritePage(
     );
   }
 
-  const rewriter = new HTMLRewriter();
-  configure(rewriter);
-  const body = rewriter.transform(response).body;
-
-  if (!body) {
+  if (!response.body) {
     throw new Error(`La respuesta de ${url} no contiene un cuerpo`);
   }
 
-  const reader = body.getReader();
-  try {
-    while (!(await reader.read()).done) {
-      // Consume el flujo para ejecutar los handlers sin acumular el HTML.
-    }
-  } finally {
-    reader.releaseLock();
-  }
+  const document = parse(await response.text());
+  configure(document);
 }
 
 export function collectFirstText(
-  rewriter: HtmlRewriterInstance,
+  document: HtmlDocument,
   selector: string,
   onText: (chunk: string) => void,
 ): void {
-  let selected = false;
-  let active = false;
-  rewriter.on(selector, {
-    element(element: HtmlElement) {
-      if (selected) return;
-      selected = true;
-      active = true;
-      element.onEndTag(() => {
-        active = false;
-      });
-    },
-    text(text: HtmlText) {
-      if (active) onText(text.text);
-    },
-  });
+  const element = document.querySelector(selector);
+  if (element) onText(element.textContent);
 }
 
 export function resolveUrl(value: string | undefined, baseUrl: string): string {
@@ -83,54 +49,30 @@ export function resolveImageUrl(
 }
 
 export function collectBodyBlocks(
-  rewriter: HtmlRewriterInstance,
+  document: HtmlDocument,
   containerSelector: string,
   blocks: BodyBlock[],
 ): void {
-  const activeBlocks: BodyBlock[] = [];
-  let containerSelected = false;
-  let activeContainer = false;
-  rewriter.on(containerSelector, {
-    element(container: HtmlElement) {
-      if (containerSelected) return;
-      containerSelected = true;
-      activeContainer = true;
-      container.onEndTag(() => {
-        activeContainer = false;
-      });
-    },
-  });
+  const container = document.querySelector(containerSelector);
+  if (!container) return;
 
-  rewriter.on(
-    `${containerSelector} p, ${containerSelector} h2, ${containerSelector} h3, ${containerSelector} li`,
-    {
-      element(element: HtmlElement) {
-        if (!activeContainer) return;
-        const block: BodyBlock = {
-          type: ["h2", "h3"].includes(element.tagName.toLowerCase())
-            ? "subtitle"
-            : "text",
-          value: "",
-        };
-        blocks.push(block);
-        activeBlocks.push(block);
-        element.onEndTag(() => {
-          const index = activeBlocks.lastIndexOf(block);
-          if (index !== -1) activeBlocks.splice(index, 1);
-          block.value = cleanHtmlText(block.value);
-          if (!block.value) {
-            const blockIndex = blocks.indexOf(block);
-            if (blockIndex !== -1) blocks.splice(blockIndex, 1);
-          }
-        });
-      },
-      text(text: HtmlText) {
-        for (const block of activeBlocks) {
-          block.value += text.text;
-        }
-      },
-    },
-  );
+  const selector =
+    `${containerSelector} p, ${containerSelector} h2, ${containerSelector} h3, ${containerSelector} li`;
+  for (const element of document.querySelectorAll(selector)) {
+    let parent = element.parentNode;
+    while (parent && parent !== container) parent = parent.parentNode;
+    if (parent !== container) continue;
+
+    const value = cleanHtmlText(element.textContent);
+    if (!value) continue;
+
+    blocks.push({
+      type: ["h2", "h3"].includes(element.tagName.toLowerCase())
+        ? "subtitle"
+        : "text",
+      value,
+    });
+  }
 }
 
 export function createScrapedPost(

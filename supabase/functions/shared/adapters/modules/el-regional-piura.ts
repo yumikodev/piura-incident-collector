@@ -7,8 +7,6 @@ import {
   collectBodyBlocks,
   collectFirstText,
   createScrapedPost,
-  HtmlElement,
-  HtmlText,
   resolveImageUrl,
   resolveUrl,
   rewritePage,
@@ -64,81 +62,61 @@ export const elRegionalPiuraAdapter: ScraperAdapter = {
       leader: string;
       postUrl: string;
       image: string;
-      seen: Set<string>;
     };
     const records: ListingRecord[] = [];
-    let current: ListingRecord | undefined;
 
-    await rewritePage(EL_REGIONAL_PIURA_URL, (rewriter) => {
-      rewriter.on("#t3-content [itemprop='blogPost'] article", {
-        element(article: HtmlElement) {
-          const record: ListingRecord = {
-            title: "",
-            publishedText: "",
-            author: "",
-            leader: "",
-            postUrl: "",
-            image: "",
-            seen: new Set(),
-          };
-          records.push(record);
-          current = record;
-          article.onEndTag(() => {
-            if (current === record) current = undefined;
-          });
-        },
-      });
+    await rewritePage(EL_REGIONAL_PIURA_URL, (document) => {
+      for (
+        const article of document.querySelectorAll(
+          "#t3-content [itemprop='blogPost'] article",
+        )
+      ) {
+        const record: ListingRecord = {
+          title: "",
+          publishedText: "",
+          author: "",
+          leader: "",
+          postUrl: "",
+          image: "",
+        };
+        records.push(record);
 
-      const captureText = (
-        selector: string,
-        key: "title" | "publishedText" | "author" | "leader",
-      ) => {
-        let active: ListingRecord | undefined;
-        rewriter.on(selector, {
-          element(element: HtmlElement) {
-            const record = current;
-            if (!record || record.seen.has(key)) return;
-            record.seen.add(key);
-            active = record;
-            element.onEndTag(() => {
-              if (active === record) active = undefined;
-            });
-          },
-          text(text: HtmlText) {
-            if (active) active[key] += text.text;
-          },
-        });
-      };
+        const captureText = (
+          selector: string,
+          key: "title" | "publishedText" | "author" | "leader",
+        ) => {
+          const element = article.querySelector(selector);
+          if (element) record[key] = element.textContent;
+        };
 
-      const captureAttribute = (
-        selector: string,
-        attribute: string,
-        key: "postUrl" | "image",
-      ) => {
-        rewriter.on(selector, {
-          element(element: HtmlElement) {
-            if (!current || current.seen.has(key)) return;
-            current.seen.add(key);
-            current[key] = cleanHtmlText(
-              element.getAttribute(attribute) ?? "",
-            );
-          },
-        });
-      };
+        const captureAttribute = (
+          selector: string,
+          attribute: string,
+          key: "postUrl" | "image",
+        ) => {
+          const element = article.querySelector(selector);
+          if (element) {
+            record[key] = cleanHtmlText(element.getAttribute(attribute) ?? "");
+          }
+        };
 
-      captureAttribute(
-        "header.article-header h2.article-title a",
-        "href",
-        "postUrl",
-      );
-      captureText(
-        "header.article-header h2.article-title a",
-        "title",
-      );
-      captureText("aside.article-aside time", "publishedText");
-      captureText("aside.article-aside .createdby [itemprop='name']", "author");
-      captureText("section.article-intro p", "leader");
-      captureAttribute(".article-intro .item-image img", "src", "image");
+        captureAttribute(
+          "header.article-header h2.article-title a",
+          "href",
+          "postUrl",
+        );
+        captureText(
+          "header.article-header h2.article-title a",
+          "title",
+        );
+        captureText("aside.article-aside time", "publishedText");
+        captureText(
+          "aside.article-aside .createdby [itemprop='name']",
+          "author",
+        );
+        captureText("section.article-intro p", "leader");
+        captureAttribute(".article-intro .item-image img", "src", "image");
+      }
     });
 
     return records.map((record) => {
