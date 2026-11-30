@@ -1,6 +1,7 @@
 {
   "imports": {
     "@supabase/functions-js": "jsr:@supabase/functions-js@^2",
+    "modern-ahocorasick": "npm:modern-ahocorasick@3.3.0",
     "node-html-parser": "npm:node-html-parser@9.0.7",
     "date-fns": "npm:date-fns@4.4.0"
   }
