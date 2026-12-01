@@ -5,6 +5,7 @@ import { IArticleEntity } from "../../articles-handler/entities/article-entity.t
 import { fetchPostDetails } from "../adapters/post-details.ts";
 import { filterDisasterPosts } from "../utils/data-filters.ts";
 import { DetailedScrapedPost } from "../types/scraper-types.ts";
+import { postArticles } from "../services/ingestion-api.ts";
 
 export async function runIngestionPipeline(
   req: Request,
@@ -33,11 +34,11 @@ export async function runIngestionPipeline(
     >().eq(
       "status",
       "PENDING",
-    ).limit(30);
+    ).limit(20);
 
     if (error) throw error;
 
-    const limit = pLimit(6);
+    const limit = pLimit(5);
 
     const richArticles = await Promise.allSettled(
       data.map((article) =>
@@ -69,6 +70,10 @@ export async function runIngestionPipeline(
 
     const filteredPosts = filterDisasterPosts(passedArticles);
 
+    const result = await postArticles(filteredPosts);
+
+    console.timeLog(timeKey, result);
+
     console.timeLog(
       timeKey,
       `Filtered ${filteredPosts.length} posts from ${data.length} articles`,
@@ -78,7 +83,11 @@ export async function runIngestionPipeline(
       `Failed to process ${failedArticleCount} articles`,
     );
 
-    const filteredIds = filteredPosts.map((a) => a.id);
+    const filteredIds = filteredPosts.map((post) => post.id).filter((id) => {
+      return !result.rejected.some((rejected) =>
+        filteredPosts[rejected.index].id === id
+      );
+    });
 
     if (filteredIds.length > 0) {
       const { count, error } = await supabase.from("articles").update({

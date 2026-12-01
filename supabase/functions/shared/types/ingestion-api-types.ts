@@ -18,9 +18,14 @@ export interface IApiIngestionBody {
   articles: IApiIngestionArticle[];
 }
 
+export interface IApiRejectedArticle {
+  index: number;
+  reason: string;
+}
+
 export interface IApiIngestionResponse {
   received: number;
   inserted: number;
   updated: number;
-  rejected: unknown[];
+  rejected: IApiRejectedArticle[];
 }
