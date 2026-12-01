@@ -509,6 +509,10 @@
     "articles-handler": {
       "enabled": true,
       "verify_jwt": false,
+    },
+    "garbage-collector": {
+      "enabled": true,
+      "verify_jwt": false,
     }
   }
 }

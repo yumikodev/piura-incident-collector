@@ -1,4 +1,4 @@
-export function hasEdgeAccess(req: Request): boolean {
+export function hasInternalEdgeAccess(req: Request): boolean {
   const secretHeader = req.headers.get("x-cron-secret");
 
   if (!secretHeader) return false;

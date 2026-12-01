@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import pLimit from "p-limit";
-import { hasEdgeAccess } from "../guards/internal-access-guard.ts";
+import { hasInternalEdgeAccess } from "../guards/internal-access-guard.ts";
 import { IArticleEntity } from "../entities/article-entity.ts";
 import { fetchPostDetails } from "../adapters/post-details.ts";
 import { filterDisasterPosts } from "../utils/data-filters.ts";
@@ -24,7 +24,7 @@ export async function runIngestionPipeline(
       );
     }
 
-    const hasAccess = hasEdgeAccess(req);
+    const hasAccess = hasInternalEdgeAccess(req);
 
     if (!hasAccess) {
       return new Response(
