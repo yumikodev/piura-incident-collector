@@ -511,6 +511,11 @@
       "enabled": true,
       "verify_jwt": false,
       "entrypoint": "./functions/garbage-collector/index.ts"
+    },
+    "scrape-lahora": {
+      "enabled": true,
+      "verify_jwt": false,
+      "entrypoint": "./functions/scrape-lahora/index.ts"
     }
   }
 }

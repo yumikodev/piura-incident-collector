@@ -8,12 +8,13 @@ El sistema clasifica relevancia temática; no verifica la veracidad de una notic
 
 - [El Tiempo Piura](https://eltiempo.pe/categoria/local/)
 - [El Regional Piura](https://elregionalpiura.com.pe/index.php/region-piura/)
+- [La Hora](https://lahora.pe/categoria/local/)
 
 Los artículos seleccionados se envían a la API de ingesta de [Piura Informa](https://piurainforma.vercel.app/). Se transmite el titular, la bajada, metadatos, ubicación y resultados de clasificación; el cuerpo completo se usa durante el filtrado, pero no se conserva en la tabla ni se envía a esa API.
 
 ## Flujo de datos
 
-1. Un invocador externo envía `POST` a `scrape-eltiempo` o `scrape-elregional`.
+1. Un invocador externo envía `POST` a `scrape-eltiempo`, `scrape-elregional` o `scrape-lahora`.
 2. El adaptador de la fuente extrae publicaciones del listado. El scraper hace `upsert` en `public.articles` con estado `PENDING`; `external_id` evita insertar duplicados.
 3. `articles-handler` toma hasta 20 artículos pendientes y obtiene el contenido detallado de cada URL. Procesa hasta cinco solicitudes en paralelo.
 4. El filtro puntúa las palabras clave del título, la bajada y el cuerpo. También detecta ubicaciones dentro de esos textos.
@@ -49,12 +50,15 @@ piura-incident-collector/
         │   └── index.ts
         ├── scrape-eltiempo/
         │   └── index.ts
+        ├── scrape-lahora/
+        │   └── index.ts
         └── shared/
             ├── adapters/
             │   ├── adapters.ts
             │   ├── modules/
             │   │   ├── el-regional-piura.ts
-            │   │   └── el-tiempo.ts
+            │   │   ├── el-tiempo.ts
+            │   │   └── la-hora.ts
             │   ├── post-details.ts
             │   ├── scrape-news.ts
             │   └── shared.ts
@@ -115,11 +119,11 @@ Las categorías y coincidencias sirven para explicar por qué una publicación p
 
 ### Acceso a las funciones
 
-Las cuatro funciones tienen `verify_jwt` deshabilitado en `supabase/config.jsonc`; por eso cada llamada entrante debe llevar el token secreto en `x-cron-secret`. No se envía como `Authorization: Bearer`.
+Las cinco funciones tienen `verify_jwt` deshabilitado en `supabase/config.jsonc`; por eso cada llamada entrante debe llevar el token secreto en `x-cron-secret`. No se envía como `Authorization: Bearer`.
 
 | Función | Encabezado requerido | Variable de entorno que valida |
 | --- | --- | --- |
-| `scrape-eltiempo`, `scrape-elregional` | `x-cron-secret: <token del scraper>` | `CRON_SCRAPER_SECRET` |
+| `scrape-eltiempo`, `scrape-elregional`, `scrape-lahora` | `x-cron-secret: <token del scraper>` | `CRON_SCRAPER_SECRET` |
 | `articles-handler`, `garbage-collector` | `x-cron-secret: <token interno>` | `INTERNAL_EDGE_SECRET` |
 
 Son dos secretos distintos, además de `INGESTION_API_TOKEN`, que se usa exclusivamente en la solicitud saliente a Piura Informa como `Authorization: Bearer <INGESTION_API_TOKEN>`. El entorno de Supabase proporciona `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` a las funciones.
@@ -158,7 +162,7 @@ INTERNAL_EDGE_SECRET=...
 INGESTION_API_TOKEN=...
 ```
 
-`CRON_SCRAPER_SECRET` protege las dos llamadas de scraping; `INTERNAL_EDGE_SECRET` protege la ingesta y la limpieza; `INGESTION_API_TOKEN` autentica la solicitud saliente a Piura Informa. Supabase provee las variables `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` para el runtime local.
+`CRON_SCRAPER_SECRET` protege las tres llamadas de scraping; `INTERNAL_EDGE_SECRET` protege la ingesta y la limpieza; `INGESTION_API_TOKEN` autentica la solicitud saliente a Piura Informa. Supabase provee las variables `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` para el runtime local.
 
 Sirve las funciones usando el archivo de entorno:
 
@@ -173,6 +177,7 @@ Las rutas locales son:
 ```text
 http://127.0.0.1:54321/functions/v1/scrape-eltiempo
 http://127.0.0.1:54321/functions/v1/scrape-elregional
+http://127.0.0.1:54321/functions/v1/scrape-lahora
 http://127.0.0.1:54321/functions/v1/articles-handler
 http://127.0.0.1:54321/functions/v1/garbage-collector
 ```
@@ -183,6 +188,14 @@ Ejemplo para disparar un scraper:
 curl -i -X POST \
   -H "x-cron-secret: $CRON_SCRAPER_SECRET" \
   http://127.0.0.1:54321/functions/v1/scrape-eltiempo
+```
+
+Para recolectar publicaciones de La Hora, usa el mismo secreto del scraper:
+
+```bash
+curl -i -X POST \
+  -H "x-cron-secret: $CRON_SCRAPER_SECRET" \
+  http://127.0.0.1:54321/functions/v1/scrape-lahora
 ```
 
 Para procesar los pendientes o ejecutar la limpieza, usa el otro secreto:

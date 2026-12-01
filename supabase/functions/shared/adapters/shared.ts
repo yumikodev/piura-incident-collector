@@ -53,16 +53,29 @@ export function collectBodyBlocks(
   document: HtmlDocument,
   containerSelector: string,
   blocks: BodyBlock[],
+  excludedSelector?: string,
 ): void {
   const container = document.querySelector(containerSelector);
   if (!container) return;
 
+  const excludedElements = excludedSelector
+    ? new Set(document.querySelectorAll(excludedSelector))
+    : undefined;
   const selector =
     `${containerSelector} p, ${containerSelector} h2, ${containerSelector} h3, ${containerSelector} li`;
   for (const element of document.querySelectorAll(selector)) {
+    if (excludedElements?.has(element)) continue;
+
     let parent = element.parentNode;
-    while (parent && parent !== container) parent = parent.parentNode;
-    if (parent !== container) continue;
+    let isExcluded = false;
+    while (parent && parent !== container) {
+      if (excludedElements?.has(parent)) {
+        isExcluded = true;
+        break;
+      }
+      parent = parent.parentNode;
+    }
+    if (parent !== container || isExcluded) continue;
 
     const value = cleanHtmlText(element.textContent);
     if (!value) continue;

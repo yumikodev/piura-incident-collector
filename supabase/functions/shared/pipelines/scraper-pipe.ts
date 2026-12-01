@@ -70,7 +70,7 @@ export async function runScraperPipeline(
     console.timeLog(timeKey, `New articles count: ${count ?? 0}`);
 
     return new Response(
-      JSON.stringify({ ok: true, processed: posts.length }),
+      JSON.stringify({ ok: true, processed: count ?? 0 }),
       { headers: { "Content-Type": "application/json" }, status: 200 },
     );
   } catch (err) {

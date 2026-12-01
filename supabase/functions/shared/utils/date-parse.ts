@@ -19,6 +19,7 @@ export function parsePublishedDate(value: string): Date | null {
   const attempts = [
     { format: "MMM d, yyyy", locale: enUS },
     { format: "MMM d yyyy", locale: enUS },
+    { format: "MMM d, yyyy", locale: es },
     { format: "d MMM, yyyy", locale: es },
     { format: "d MMM yyyy", locale: es },
     { format: "d MMMM yyyy", locale: es },
