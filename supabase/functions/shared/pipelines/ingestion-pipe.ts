@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import pLimit from "p-limit";
-import { hasEdgeAccess } from "../../articles-handler/guards/internal-access-guard.ts";
-import { IArticleEntity } from "../../articles-handler/entities/article-entity.ts";
+import { hasEdgeAccess } from "../guards/internal-access-guard.ts";
+import { IArticleEntity } from "../entities/article-entity.ts";
 import { fetchPostDetails } from "../adapters/post-details.ts";
 import { filterDisasterPosts } from "../utils/data-filters.ts";
 import { DetailedScrapedPost } from "../types/scraper-types.ts";
@@ -14,6 +14,16 @@ export async function runIngestionPipeline(
   console.time(timeKey);
 
   try {
+    if (req.method !== "POST") {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          error: "Method Not Allowed",
+        }),
+        { headers: { "Content-Type": "application/json" }, status: 405 },
+      );
+    }
+
     const hasAccess = hasEdgeAccess(req);
 
     if (!hasAccess) {

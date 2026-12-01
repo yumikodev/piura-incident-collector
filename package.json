@@ -8,7 +8,9 @@
     "stop": "supabase stop",
     "supabase": "supabase",
     "functions:serve": "supabase functions serve",
-    "functions:deploy": "supabase functions deploy"
+    "functions:deploy": "supabase functions deploy",
+    "db:push": "supabase db push --remote",
+    "db:diff": "supabase db diff -s public"
   },
   "keywords": [],
   "author": "",

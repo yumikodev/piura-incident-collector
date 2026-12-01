@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { ScrapedPost } from "../types/scraper-types.ts";
+import { hasEdgeAccess } from "../guards/scraper-job-guard.ts";
 
 export async function runScraperPipeline(
   req: Request,
@@ -12,17 +13,19 @@ export async function runScraperPipeline(
     if (req.method !== "POST") {
       return new Response(
         JSON.stringify({
-          message: "Method Not Allowed",
+          ok: false,
+          error: "Method Not Allowed",
         }),
         { headers: { "Content-Type": "application/json" }, status: 405 },
       );
     }
-    const supabaseSource = req.headers.get("x-supabase-webhook-source");
+    const hasAccess = hasEdgeAccess(req);
 
-    if (supabaseSource && supabaseSource !== "scraper-job") {
+    if (!hasAccess) {
       return new Response(
         JSON.stringify({
-          message: "Forbidden",
+          ok: false,
+          error: "Forbidden",
         }),
         { headers: { "Content-Type": "application/json" }, status: 403 },
       );
