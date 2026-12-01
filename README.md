@@ -1,284 +1,254 @@
 # Piura Incident Collector
 
-Piura Incident Collector es un recolector automatizado de noticias regionales orientado a identificar incidentes relacionados con desastres, lluvias, emergencias y afectación de servicios en la región Piura.
+Recolector de noticias de medios de Piura. Las funciones de Supabase guardan publicaciones candidatas, recuperan el contenido de cada artículo y aplican reglas para enviar a Piura Informa las noticias relacionadas con lluvias, inundaciones y otros riesgos o impactos de desastres.
 
-El proyecto obtiene publicaciones de medios locales, extrae su contenido relevante, clasifica cada noticia según palabras clave y ubicaciones geográficas, y envía los resultados a una API externa de ingesta.
+El sistema clasifica relevancia temática; no verifica la veracidad de una noticia, no mide la gravedad de un evento y no reemplaza los avisos de las autoridades. La ausencia de una noticia tampoco significa que no haya riesgo.
 
-Actualmente consume noticias de:
+## Fuentes
 
-- [El Regional Piura](https://elregionalpiura.com.pe/index.php/region-piura/)
 - [El Tiempo Piura](https://eltiempo.pe/categoria/local/)
+- [El Regional Piura](https://elregionalpiura.com.pe/index.php/region-piura/)
 
-## Relación con Piura Informa
+Los artículos seleccionados se envían a la API de ingesta de [Piura Informa](https://piurainforma.vercel.app/). Se transmite el titular, la bajada, metadatos, ubicación y resultados de clasificación; el cuerpo completo se usa durante el filtrado, pero no se conserva en la tabla ni se envía a esa API.
 
-Este repositorio es el componente recopilador del proyecto complementario [Piura Informa](https://piurainforma.vercel.app/). Piura Informa reúne en una interfaz pública las noticias regionales sobre lluvias, inundaciones y otras emergencias de la región Piura.
+## Flujo de datos
 
-El flujo compartido entre ambos proyectos es el siguiente:
+1. Un invocador externo envía `POST` a `scrape-eltiempo` o `scrape-elregional`.
+2. El adaptador de la fuente extrae publicaciones del listado. El scraper hace `upsert` en `public.articles` con estado `PENDING`; `external_id` evita insertar duplicados.
+3. `articles-handler` toma hasta 20 artículos pendientes y obtiene el contenido detallado de cada URL. Procesa hasta cinco solicitudes en paralelo.
+4. El filtro puntúa las palabras clave del título, la bajada y el cuerpo. También detecta ubicaciones dentro de esos textos.
+5. Se envían a la API externa los incidentes aceptados. Los aceptados por la API pasan a `PROCESSED`; los descartados, rechazados por la API o cuyo detalle no pudo obtenerse pasan a `IGNORED`.
+6. `garbage-collector` elimina registros cuya creación sea anterior a siete días.
 
-1. Este recolector revisa los medios configurados y identifica publicaciones relevantes.
-2. Las noticias procesadas se envían a la API de ingesta de Piura Informa.
-3. La plataforma publica el titular y atribuye el contenido al medio original, enlazando a la nota completa.
+Si la API externa falla como solicitud, la función responde con error y no completa las actualizaciones de estado de esa ejecución. Las llamadas programadas o webhooks que disparan estas funciones se configuran fuera de este repositorio.
 
-La plataforma se describe a sí misma como un agregador de noticias, no como un verificador automático de su veracidad. La relevancia calculada indica la relación temática con los temas monitoreados, pero no mide la gravedad real del incidente.
-
-### Temas que alimenta este recolector
-
-La clasificación actual está orientada a:
-
-- clima y lluvias;
-- Fenómeno El Niño;
-- inundaciones e hidrología;
-- huaicos, deslizamientos, oleaje y otros desastres geológicos o costeros;
-- servicios e infraestructura;
-- salud y epidemias posteriores a lluvias.
-
-Las coincidencias positivas pueden registrar varias categorías para una misma noticia. Las palabras negativas también ayudan a reducir publicaciones ajenas al alcance del proyecto.
-
-### Uso responsable de los datos
-
-Piura Informa no presenta una noticia como verificada por el hecho de provenir de un medio reconocido. Tampoco interpreta la ausencia de noticias como ausencia de riesgo en una zona.
-
-Para un evento real, contribuciones y cambios deben tener presente que:
-
-- el titular, imagen o extracto publicado pertenece al medio fuente;
-- el contenido completo no se reproduce en la plataforma salvo autorización del medio;
-- la fecha mostrada corresponde a la fecha informada por el medio y se presenta junto con la hora de Perú;
-- ante una emergencia prevalecen las indicaciones de las autoridades;
-- los canales oficiales incluyen INDECI, SENAMHI y el COER Piura.
-
-## Qué hace el proyecto
-
-El flujo general es el siguiente:
-
-1. Una función de Supabase recibe una petición `POST`.
-2. El adaptador de la fuente descarga la página de listados.
-3. HTMLRewriter extrae título, enlace, imagen, fecha y otros metadatos.
-4. La noticia candidata se descarga para obtener su cuerpo completo y detalles adicionales.
-5. Las reglas compartidas normalizan el texto, calculan una puntuación de relevancia y descartan señales negativas.
-6. Se detectan provincias, distritos y zonas de Piura presentes en la noticia.
-7. Las noticias relevantes se ordenan por fecha y se envían a la API de ingesta.
-
-Una ejecución sin coincidencias relevantes responde correctamente sin realizar una llamada de ingesta.
-
-## Estructura del repositorio
+## Arquitectura
 
 ```text
 piura-incident-collector/
-├── package.json                 # Scripts y dependencia de la CLI de Supabase
+├── .gitignore
+├── .vscode/
+│   ├── extensions.json
+│   └── settings.json
+├── package.json
 ├── pnpm-lock.yaml
+├── README.md
 └── supabase/
-    ├── config.jsonc             # Configuración local y despliegue de Supabase
-    ├── .env                     # Secretos locales; no debe versionarse
+    ├── .gitignore
+    ├── config.jsonc
+    ├── migrations/
+    │   └── 20261201161008_create_articles_table.sql
     └── functions/
-        ├── deno.json            # Import map y dependencias Deno
-        ├── scrape-elRegional/   # Edge Function de El Regional Piura
+        ├── deno.json
+        ├── deno.lock
+        ├── articles-handler/
         │   └── index.ts
-        ├── scrape-elTiempo/     # Edge Function de El Tiempo Piura
+        ├── garbage-collector/
+        │   └── index.ts
+        ├── scrape-elregional/
+        │   └── index.ts
+        ├── scrape-eltiempo/
         │   └── index.ts
         └── shared/
-            ├── pipeline.ts      # Validación HTTP y llamada a la API de ingesta
-            ├── scrape-news.ts   # Coordinación de scraping, filtros y detalles
             ├── adapters/
-            │   ├── adapters.ts  # Registro compartido de adaptadores
+            │   ├── adapters.ts
+            │   ├── modules/
+            │   │   ├── el-regional-piura.ts
+            │   │   └── el-tiempo.ts
             │   ├── post-details.ts
-            │   ├── shared.ts    # Utilidades para leer HTML
-            │   └── modules/     # Adaptadores específicos por medio
+            │   ├── scrape-news.ts
+            │   └── shared.ts
             ├── constants/
-            │   ├── keywords.ts  # Categorías, pesos y ubicaciones
-            │   └── resources.ts # URLs de las páginas fuente
-            ├── types/           # Contratos internos y del API de ingesta
+            │   ├── keywords.ts
+            │   └── resources.ts
+            ├── entities/
+            │   └── article-entity.ts
+            ├── guards/
+            │   ├── internal-access-guard.ts
+            │   └── scraper-job-guard.ts
+            ├── pipelines/
+            │   ├── ingestion-pipe.ts
+            │   └── scraper-pipe.ts
+            ├── services/
+            │   └── ingestion-api.ts
+            ├── types/
+            │   ├── adapter-types.ts
+            │   ├── ingestion-api-types.ts
+            │   ├── keyword-types.ts
+            │   └── scraper-types.ts
             └── utils/
                 ├── data-filters.ts
                 ├── date-parse.ts
                 └── text-parse.ts
 ```
 
-## Arquitectura principal
+### Scrapers y adaptadores
 
-### Edge Functions
+Cada Edge Function de scraping llama a `scrapeNews` con el adaptador de su medio. Los adaptadores implementan `ScraperAdapter` y separan los selectores y detalles propios de cada sitio. `adapters.ts` registra los adaptadores disponibles; `post-details.ts` elige uno según el dominio del enlace.
 
-Cada medio tiene una Edge Function independiente:
+`shared.ts` contiene utilidades comunes para descargar y analizar HTML con `node-html-parser`, recoger bloques de texto, normalizar texto y resolver URLs e imágenes. El parseo de fechas está centralizado en `utils/date-parse.ts`. Cuando cambia la estructura de un sitio, normalmente solo es necesario ajustar su módulo en `adapters/modules/`.
 
-- `scrape-elRegional`: ejecuta el adaptador de El Regional Piura.
-- `scrape-elTiempo`: ejecuta el adaptador de El Tiempo Piura.
+### Persistencia e ingesta
 
-Las funciones comparten `runIngestionPipeline`, que:
+La migración en `supabase/migrations/` crea `public.articles`. Sus campos incluyen el identificador de origen (`external_id`, único), metadatos de la publicación, URL y estado. Los estados que administra el flujo son:
 
-- admite únicamente peticiones `POST`;
-- rechaza con `403` un encabezado `x-supabase-webhook-source` distinto de `scraper-job`;
-- ejecuta el scraping;
-- construye el lote de artículos;
-- envía los datos a `https://piurainforma.vercel.app/api/ingestion/articles`;
-- autentica la petición con `INGESTION_API_TOKEN`;
-- devuelve el número de artículos procesados o el error ocurrido.
+| Estado | Significado |
+| --- | --- |
+| `PENDING` | Publicación guardada por un scraper y pendiente de procesar. |
+| `PROCESSED` | Incidente enviado y aceptado por la API de ingesta. |
+| `IGNORED` | Publicación descartada, rechazada o no procesable en la ejecución. |
 
-Las funciones están configuradas con JWT externo deshabilitado para permitir su ejecución mediante webhooks o tareas programadas.
+`articles-handler` delega el trabajo en `pipelines/ingestion-pipe.ts`. El servicio `services/ingestion-api.ts` serializa los incidentes y llama a `https://piurainforma.vercel.app/api/ingestion/articles`. La fecha se transmite como `yyyy-MM-dd` o `null`; el cuerpo del artículo no forma parte del contrato de ingesta.
 
-### Adaptadores
+### Filtro y ubicaciones
 
-Cada adaptador implementa `ScraperAdapter`:
+Las reglas están en [keywords.ts](supabase/functions/shared/constants/keywords.ts) y el filtro en [data-filters.ts](supabase/functions/shared/utils/data-filters.ts). El texto se normaliza a minúsculas y sin diacríticos; las coincidencias se buscan con Aho-Corasick y límites de palabra.
 
-```ts
-interface ScraperAdapter {
-  scrape(): Promise<ScrapedPost[]>;
-  matchesUrl(url: URL): boolean;
-  getPostDetails(postUrl: string): Promise<ArticleContent>;
-}
-```
+- Las categorías positivas tienen un peso propio: hidrología e inundaciones, y desastres geológicos/costeros pesan `4`; lluvias y Fenómeno El Niño pesan `3`; impactos en servicios y epidemias posteriores a lluvias pesan `2`.
+- Cada patrón positivo detectado aporta el peso de su categoría. Las palabras negativas restan `5`.
+- El puntaje total y el del encabezado (título y bajada) deben alcanzar `3`.
+- También se requiere una señal distinta de El Niño en el encabezado, o una coincidencia de El Niño en el título. Así, una mención incidental en la bajada no basta por sí sola.
+- Las ubicaciones se buscan en título, bajada y cuerpo usando `PIURA_LOCATIONS`. Si no se encuentra ninguna, se asigna `piura`.
+- El cuerpo permanece en memoria hasta terminar la puntuación y la detección de ubicaciones; se omite del objeto `FilteredIncident`.
 
-El adaptador proporciona:
+Las categorías y coincidencias sirven para explicar por qué una publicación pasó el filtro; no son una evaluación de la gravedad del evento.
 
-- `scrape`: datos obtenidos de la página de listados;
-- `matchesUrl`: asociación de una URL con el medio;
-- `getPostDetails`: título, fecha, autor, líder y cuerpo de una noticia.
+### Acceso a las funciones
 
-Las utilidades compartidas usan `HTMLRewriter` para recorrer el HTML sin cargar todo el documento en estructuras de datos adicionales.
+Las cuatro funciones tienen `verify_jwt` deshabilitado en `supabase/config.jsonc`; por eso cada llamada entrante debe llevar el token secreto en `x-cron-secret`. No se envía como `Authorization: Bearer`.
 
-### Clasificación y relevancia
+| Función | Encabezado requerido | Variable de entorno que valida |
+| --- | --- | --- |
+| `scrape-eltiempo`, `scrape-elregional` | `x-cron-secret: <token del scraper>` | `CRON_SCRAPER_SECRET` |
+| `articles-handler`, `garbage-collector` | `x-cron-secret: <token interno>` | `INTERNAL_EDGE_SECRET` |
 
-La clasificación se realiza sobre el título y el líder de la noticia:
+Son dos secretos distintos, además de `INGESTION_API_TOKEN`, que se usa exclusivamente en la solicitud saliente a Piura Informa como `Authorization: Bearer <INGESTION_API_TOKEN>`. El entorno de Supabase proporciona `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` a las funciones.
 
-- las reglas positivas se encuentran en `KEYWORD_RULES`;
-- cada categoría tiene un peso propio;
-- una coincidencia en una palabra clave suma su peso;
-- las palabras negativas restan cinco puntos;
-- el umbral mínimo actual es tres puntos;
-- las coincidencias positivas se registran como categorías y palabras clave.
-
-El sistema detecta ubicaciones normalizando el título, líder y cuerpo. Si no encuentra una ubicación conocida, asigna `piura` como ubicación predeterminada.
-
-Los artículos se ordenan primero por fecha de publicación descendente y luego por identificador numérico como desempate.
+Las tres variables secretas de la aplicación están declaradas en `edge_runtime.secrets` de `supabase/config.jsonc`. Si falta el encabezado, el token no coincide o la variable no está configurada, la función responde `403`. Las solicitudes que no sean `POST` responden `405`.
 
 ## Requisitos
 
-- Node.js
-- pnpm
-- Docker, para iniciar los servicios locales de Supabase
-- Acceso a la API externa de ingesta
+- Node.js y pnpm para los scripts y el CLI de Supabase.
+- Deno instalado localmente, versión 2.x con la API global `Temporal` disponible. El recolector de basura usa `Temporal.Now.zonedDateTimeISO()` para calcular la antigüedad de los registros.
+- Docker para levantar el entorno local de Supabase.
 
-El CLI de Supabase se instala como dependencia de desarrollo del proyecto.
+La versión principal del runtime de Edge Functions también está configurada como Deno 2 en `supabase/config.jsonc`. Comprueba la instalación local antes de trabajar:
 
-## Configuración local
+```bash
+deno --version
+deno eval 'console.log(Temporal.Now.zonedDateTimeISO().toString())'
+```
 
-Instale las dependencias:
+El segundo comando debe imprimir una fecha y zona horaria. Las dependencias y el mapa de imports de Deno están en `supabase/functions/deno.json` y `supabase/functions/deno.lock`; la CLI de Supabase se instala mediante `package.json`.
+
+## Desarrollo local
+
+Instala dependencias e inicia Supabase:
 
 ```bash
 pnpm install
-```
-
-Configure el secreto necesario para la API de ingesta:
-
-```bash
-# supabase/.env
-INGESTION_API_TOKEN=tu_token
-```
-
-No escriba ni haga commits con tokens reales. `supabase/.env` ya está excluido por [supabase/.gitignore](supabase/.gitignore).
-
-Inicie Supabase localmente:
-
-```bash
 pnpm start
 ```
 
-Sirva las Edge Functions:
+Para que las Edge Functions locales reciban los secretos, crea `supabase/.env` (está excluido de Git) con valores de desarrollo:
+
+```dotenv
+CRON_SCRAPER_SECRET=...
+INTERNAL_EDGE_SECRET=...
+INGESTION_API_TOKEN=...
+```
+
+`CRON_SCRAPER_SECRET` protege las dos llamadas de scraping; `INTERNAL_EDGE_SECRET` protege la ingesta y la limpieza; `INGESTION_API_TOKEN` autentica la solicitud saliente a Piura Informa. Supabase provee las variables `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` para el runtime local.
+
+Sirve las funciones usando el archivo de entorno:
 
 ```bash
-pnpm functions:serve
+pnpm supabase functions serve --env-file supabase/.env
 ```
 
-Las rutas locales suelen tener el formato:
+No compartas ni versionés secretos reales.
+
+Las rutas locales son:
 
 ```text
-http://127.0.0.1:54321/functions/v1/scrape-elRegional
-http://127.0.0.1:54321/functions/v1/scrape-elTiempo
+http://127.0.0.1:54321/functions/v1/scrape-eltiempo
+http://127.0.0.1:54321/functions/v1/scrape-elregional
+http://127.0.0.1:54321/functions/v1/articles-handler
+http://127.0.0.1:54321/functions/v1/garbage-collector
 ```
 
-Ejecute una función manualmente:
+Ejemplo para disparar un scraper:
 
 ```bash
 curl -i -X POST \
-  -H "x-supabase-webhook-source: scraper-job" \
-  http://127.0.0.1:54321/functions/v1/scrape-elRegional
+  -H "x-cron-secret: $CRON_SCRAPER_SECRET" \
+  http://127.0.0.1:54321/functions/v1/scrape-eltiempo
 ```
 
-Una respuesta exitosa contiene, por ejemplo:
+Para procesar los pendientes o ejecutar la limpieza, usa el otro secreto:
 
-```json
-{
-  "ok": true,
-  "processed": 12
-}
+```bash
+curl -i -X POST \
+  -H "x-cron-secret: $INTERNAL_EDGE_SECRET" \
+  http://127.0.0.1:54321/functions/v1/articles-handler
 ```
 
-Las respuestas de error no exponen el stack completo y incluyen un mensaje junto con el estado HTTP `500`.
+La ruta `garbage-collector` usa también `INTERNAL_EDGE_SECRET`. En producción, el programador externo debe enviar el mismo encabezado con el token configurado para la función invocada.
 
-## Scripts disponibles
+## Comandos
 
 | Comando | Acción |
 | --- | --- |
-| `pnpm start` | Inicia Supabase local |
-| `pnpm stop` | Detiene Supabase local |
-| `pnpm supabase` | Ejecuta el CLI de Supabase |
-| `pnpm functions:serve` | Sirve las Edge Functions localmente |
-| `pnpm functions:deploy` | Despliega las Edge Functions |
+| `pnpm start` | Inicia Supabase local. |
+| `pnpm stop` | Detiene Supabase local. |
+| `pnpm supabase` | Ejecuta el CLI de Supabase. |
+| `pnpm functions:serve` | Sirve las Edge Functions sin argumentos adicionales. |
+| `pnpm functions:deploy` | Despliega las Edge Functions. |
+| `pnpm db:push` | Aplica cambios de esquema al proyecto remoto. |
+| `pnpm db:diff` | Genera un diff del esquema `public`. |
+
+Para revisar formato y tipos de una función:
+
+```bash
+deno fmt --check supabase/functions
+deno check --config supabase/functions/deno.json supabase/functions/articles-handler/index.ts
+```
+
+`package.json` no define actualmente un script `test`.
 
 ## Despliegue
 
-Antes de desplegar, configure el secreto remoto `INGESTION_API_TOKEN` en el proyecto de Supabase.
-
-Ejemplo:
+Configura en el proyecto de Supabase los secretos `CRON_SCRAPER_SECRET`, `INTERNAL_EDGE_SECRET` e `INGESTION_API_TOKEN`, además de aplicar la migración de la tabla. Luego despliega:
 
 ```bash
-pnpm supabase secrets set INGESTION_API_TOKEN=tu_token
+pnpm supabase secrets set \
+  CRON_SCRAPER_SECRET=... \
+  INTERNAL_EDGE_SECRET=... \
+  INGESTION_API_TOKEN=...
 pnpm functions:deploy
 ```
 
-La configuración de despliegue y las entradas de las funciones están definidas en [supabase/config.jsonc](supabase/config.jsonc).
+Los nombres de las funciones y sus entrypoints están declarados en [config.jsonc](supabase/config.jsonc). Configura el programador externo para invocar los scrapers y los procesos de ingesta y limpieza, enviando el encabezado de secreto adecuado.
 
-## Cómo contribuir
+## Cómo contribuir: crear un adapter
 
-### Añadir una nueva fuente
+Para integrar un medio nuevo:
 
-1. Cree un módulo en `supabase/functions/shared/adapters/modules/`.
-2. Implemente `ScraperAdapter`.
-3. Defina selectores de la página de listados y de la página del artículo.
-4. Registre el adaptador en `adapters.ts`.
-5. Cree una Edge Function en `supabase/functions/scrape-miFuente/index.ts`.
-6. Añada la función a `supabase/config.jsonc`.
-7. Añada la URL base a `constants/resources.ts`.
-8. Ejecute el scraper localmente y revise que identifique, describa y ordene correctamente los resultados.
+1. Añade su URL de listado en `supabase/functions/shared/constants/resources.ts`.
+2. Crea `supabase/functions/shared/adapters/modules/<medio>.ts` e implementa `ScraperAdapter`:
+   - `scrape()` extrae del listado los metadatos mínimos y devuelve `ScrapedPost[]`.
+   - `matchesUrl(url)` reconoce los enlaces del dominio del medio.
+   - `getPostDetails(postUrl)` recupera título, bajada, autor, fecha y bloques del cuerpo (`ArticleContent`).
+3. Usa las utilidades de `supabase/functions/shared/adapters/shared.ts` para descargar y analizar la página con `node-html-parser`, recoger texto, limpiar campos y resolver URLs; mantén los selectores específicos en el adapter.
+4. Registra el adapter en `supabase/functions/shared/adapters/adapters.ts`. `post-details.ts` usa ese registro para recuperar los detalles del artículo según su dominio.
+5. Crea `supabase/functions/scrape-<medio>/index.ts`, llama a `scrapeNews(adapter)` y delega la persistencia en `runScraperPipeline`.
+6. Declara el nuevo nombre y entrypoint en `supabase/config.jsonc`. La función debe usar el guard de scraping y el encabezado `x-cron-secret`.
+7. Comprueba los tipos y ejecuta localmente el scraper. Revisa que la URL, el ID de origen, los metadatos y la fecha se extraigan correctamente.
 
-Use `resolveUrl` y `resolveImageUrl` para convertir enlaces relativos en URLs absolutas. Mantenga los selectores dentro del adaptador del medio y reutilice las utilidades compartidas.
+## Limitaciones
 
-### Ajustar clasificación
-
-Las reglas se pueden modificar en [supabase/functions/shared/constants/keywords.ts](supabase/functions/shared/constants/keywords.ts):
-
-- agregue palabras a una categoría existente;
-- cree una categoría nueva con su peso;
-- ajuste palabras negativas;
-- amplíe `PIURA_LOCATIONS` para reconocer nuevas zonas;
-- compruebe primero coincidencias simples y falsos positivos.
-
-Al cambiar el umbral o los pesos, considere mantener el parámetro `minScore` explícito y documentar los casos utilizados para validar el comportamiento.
-
-### Convenciones
-
-- mantenga la lógica específica de cada medio dentro de su adaptador;
-- reutilice utilidades para limpieza, fechas y URLs;
-- preserve los nombres y contratos de los tipos existentes;
-- use nombres claros en inglés o español de forma consistente según el código cercano;
-- no haga commits de archivos `.env`, tokens o datos locales de Supabase;
-- valide cambios HTTP, fechas y textos antes de enviarlos a producción.
-
-## Dependencias y limitaciones
-
-- El scraping depende de la estructura HTML actual de cada periódico.
-- Un cambio de selector puede exigir actualizar el adaptador correspondiente.
-- No existe todavía una suite automatizada de pruebas en el repositorio.
-- La API receptora y su modelo de datos no forman parte de este proyecto.
-- La disponibilidad de las fuentes externas puede afectar o detener una ejecución.
-
-Para cambios estructurales en los selectores, las reglas de clasificación o el contrato de ingesta, conviene incluir pruebas manuales reproducibles en la descripción del pull request.
-
+- El scraping depende del HTML y los selectores actuales de cada fuente.
+- La clasificación es heurística: puede producir falsos positivos o descartar noticias relevantes.
+- Las fuentes, Supabase y la API receptora deben estar disponibles para completar el flujo.
+- La función de limpieza borra artículos con más de siete días de antigüedad.
+- Este repositorio no incluye el frontend de Piura Informa ni configura el programador externo.
