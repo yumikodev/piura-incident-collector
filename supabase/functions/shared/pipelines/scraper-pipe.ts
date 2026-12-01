@@ -1,10 +1,10 @@
-import { postArticles } from "./services/ingestion-api.ts";
-import { FilteredIncident } from "./types/scraper-types.ts";
+import { createClient } from "@supabase/supabase-js";
+import { ScrapedPost } from "../types/scraper-types.ts";
 
-export async function runIngestionPipeline(
+export async function runScraperPipeline(
   req: Request,
   sourceName: string,
-  scrapeFn: () => Promise<FilteredIncident[]>,
+  scrapeFn: () => Promise<ScrapedPost[]>,
 ) {
   const timeKey = `ScraperPipeline => ${sourceName}`;
   console.time(timeKey);
@@ -39,9 +39,32 @@ export async function runIngestionPipeline(
       );
     }
 
-    const result = await postArticles(sourceName, posts);
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
 
-    console.timeLog(timeKey, result);
+    const { count, error } = await supabase.from("articles").upsert(
+      posts.map((post) => ({
+        external_id: `${sourceName}:${post.id}`,
+        title: post.data.title,
+        leader: post.data.leader,
+        image_url: post.data.image,
+        published_at: post.data.published,
+        author: post.data.author,
+        post_url: post.data.postUrl,
+        status: "PENDING",
+      })),
+      {
+        ignoreDuplicates: true,
+        onConflict: "external_id",
+        count: "exact",
+      },
+    );
+
+    if (error) throw error;
+
+    console.timeLog(timeKey, `New articles count: ${count ?? 0}`);
 
     return new Response(
       JSON.stringify({ ok: true, processed: posts.length }),

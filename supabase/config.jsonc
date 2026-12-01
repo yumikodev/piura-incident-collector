@@ -461,7 +461,9 @@
     "deno_version": 2,
 
     "secrets": {
-      "INGESTION_API_TOKEN": "env(INGESTION_API_TOKEN)"
+      "INGESTION_API_TOKEN": "env(INGESTION_API_TOKEN)",
+      "INTERNAL_EDGE_SECRET": "env(INTERNAL_EDGE_SECRET)",
+      "CRON_SCRAPER_SECRET": "env(CRON_SCRAPER_SECRET)",
     },
   },
 
@@ -501,6 +503,10 @@
       "verify_jwt": false,
     },
     "scrape-elRegional": {
+      "enabled": true,
+      "verify_jwt": false,
+    },
+    "articles-handler": {
       "enabled": true,
       "verify_jwt": false,
     }

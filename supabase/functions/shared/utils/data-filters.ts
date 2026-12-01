@@ -7,6 +7,7 @@ import {
 } from "../constants/keywords.ts";
 import {
   BodyBlock,
+  DetailedScrapedPost,
   FilteredIncident,
   ScrapedPost,
 } from "../types/scraper-types.ts";
@@ -71,18 +72,40 @@ const NORMALIZED_PIURA_LOCATIONS = PIURA_LOCATIONS.map(normalizeLocationText);
 const PIURA_LOCATION_MATCHER = new AhoCorasick(NORMALIZED_PIURA_LOCATIONS);
 
 export function filterDisasterPosts(
-  posts: ScrapedPost[],
+  posts: DetailedScrapedPost[],
   minScore = 3,
 ): FilteredIncident[] {
   const results: FilteredIncident[] = [];
 
   for (const post of posts) {
-    // Analizamos tanto el título como la bajada (leader)
-    const fullText = normalize(`${post.data.title} ${post.data.leader}`);
+    const titleText = normalize(post.data.title);
+    const headlineText = normalize(
+      `${post.data.title} ${post.data.leader}`,
+    );
+    const fullText = normalize(
+      `${headlineText} - ${post.data.body.map((b) => b.value).join(" ")}`,
+    );
 
     let score = 0;
+    let headlineScore = 0;
+    let hasHeadlineDisasterSignal = false;
+    let hasTitleElNinoSignal = false;
     const matchedCategories = new Set<string>();
     const matchedKeywords = new Set<string>();
+
+    const matchedTitlePatterns = new Uint8Array(KEYWORD_ENTRIES.length);
+    for (const match of KEYWORD_MATCHER.iterate(titleText)) {
+      if (hasWordBoundaries(titleText, match.start, match.end)) {
+        matchedTitlePatterns[match.patternIndex] = 1;
+      }
+    }
+
+    const matchedHeadlinePatterns = new Uint8Array(KEYWORD_ENTRIES.length);
+    for (const match of KEYWORD_MATCHER.iterate(headlineText)) {
+      if (hasWordBoundaries(headlineText, match.start, match.end)) {
+        matchedHeadlinePatterns[match.patternIndex] = 1;
+      }
+    }
 
     const matchedPatterns = new Uint8Array(KEYWORD_ENTRIES.length);
     for (const match of KEYWORD_MATCHER.iterate(fullText)) {
@@ -97,20 +120,40 @@ export function filterDisasterPosts(
       const entry = KEYWORD_ENTRIES[index];
       if (entry.kind === "negative") {
         score -= 5;
+        if (matchedHeadlinePatterns[index] === 1) headlineScore -= 5;
       } else {
         score += entry.weight;
+        if (matchedHeadlinePatterns[index] === 1) {
+          headlineScore += entry.weight;
+          if (entry.category !== "FENOMENO_NINO") {
+            hasHeadlineDisasterSignal = true;
+          }
+        }
+        if (
+          entry.category === "FENOMENO_NINO" &&
+          matchedTitlePatterns[index] === 1
+        ) {
+          hasTitleElNinoSignal = true;
+        }
         matchedCategories.add(entry.category);
         matchedKeywords.add(entry.keyword);
       }
     }
 
-    if (score >= minScore) {
+    if (
+      score >= minScore &&
+      headlineScore >= minScore &&
+      (hasHeadlineDisasterSignal || hasTitleElNinoSignal)
+    ) {
+      const { body, ...data } = post.data;
+
       results.push({
-        ...post,
+        id: post.id,
+        data,
         relevanceScore: score,
         matchedCategories: Array.from(matchedCategories),
         matchedKeywords: Array.from(matchedKeywords),
-        locations: matchPostLocations(post),
+        locations: matchPostLocations(post, body),
       });
     }
   }

@@ -5,7 +5,8 @@ import { BodyBlock, ScrapedPost } from "../types/scraper-types.ts";
 export type HtmlDocument = ReturnType<typeof parse>;
 
 export function cleanHtmlText(value: string): string {
-  return cleanText(value);
+  // El extracto de El Tiempo a veces conserva el final de la etiqueta, pero no "<".
+  return cleanText(value.replace(/^\s*(?:strong|b|em|i|u|span)\s*>/i, ""));
 }
 
 export async function rewritePage(
