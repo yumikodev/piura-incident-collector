@@ -501,18 +501,22 @@
     "scrape-elTiempo": {
       "enabled": true,
       "verify_jwt": false,
+      "entrypoint": "./functions/scrape-elTiempo/index.ts"
     },
     "scrape-elRegional": {
       "enabled": true,
       "verify_jwt": false,
+      "entrypoint": "./functions/scrape-elRegional/index.ts"
     },
     "articles-handler": {
       "enabled": true,
       "verify_jwt": false,
+      "entrypoint": "./functions/articles-handler/index.ts"
     },
     "garbage-collector": {
       "enabled": true,
       "verify_jwt": false,
+      "entrypoint": "./functions/garbage-collector/index.ts"
     }
   }
 }
